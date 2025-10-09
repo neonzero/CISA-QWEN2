@@ -11,13 +11,13 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 import rawQuestionsData from './qae.json';
 // --- 1. FIREBASE CONFIGURATION ---
 const firebaseConfig = {
-  apiKey: "AIzaSyAU3WMhmSKMDy0rORw6JD0S6J2-MdZ0G9o",
-  authDomain: "qwen-cisa.firebaseapp.com",
-  projectId: "qwen-cisa",
-  storageBucket: "qwen-cisa.firebasestorage.app",
-  messagingSenderId: "163445683730",
-  appId: "1:163445683730:web:0a91c4ebfa4085fdabcacb",
-  measurementId: "G-LFS46BM3YD"
+  apiKey: "AIzaSyCH29kltN8xU390rU5PmRxDA1kmQAKaNvM",
+  authDomain: "qwen-bank.firebaseapp.com",
+  projectId: "qwen-bank",
+  storageBucket: "qwen-bank.firebasestorage.app",
+  messagingSenderId: "718284252163",
+  appId: "1:718284252163:web:306747fd2c55413f8e5a36",
+  measurementId: "G-7CHP1T9YPV"
 };
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
