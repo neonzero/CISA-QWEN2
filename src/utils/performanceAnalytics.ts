@@ -208,149 +208,7 @@ function enhanceSessionData(
   return domainStats;
 }
 
-/**
- * Calculate performance progress for a specific time period
- */
-function calculateTimeBasedProgress(
-  sessions: SessionData[],
-  days: number = 30
-): {
-  dailyProgress: Array<{ date: string; score: number; questions: number }>;
-  weeklyAverage: number;
-  improvement: number;
-} {
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - days);
-  
-  const filteredSessions = sessions.filter(session => 
-    new Date(session.date) >= cutoffDate
-  );
 
-  const dailyProgress: Array<{ date: string; score: number; questions: number }> = [];
-  const dailyMap = new Map<string, { totalScore: number; totalQuestions: number; count: number }>();
-
-  // Group sessions by date
-  filteredSessions.forEach(session => {
-    const date = session.date.split('T')[0];
-    if (!dailyMap.has(date)) {
-      dailyMap.set(date, { totalScore: 0, totalQuestions: 0, count: 0 });
-    }
-    
-    const dayData = dailyMap.get(date)!;
-    dayData.totalScore += session.percentage;
-    dayData.totalQuestions += session.totalQuestions;
-    dayData.count += 1;
-  });
-
-  // Calculate daily averages
-  dailyMap.forEach((data, date) => {
-    dailyProgress.push({
-      date,
-      score: data.count > 0 ? Math.round(data.totalScore / data.count) : 0,
-      questions: data.totalQuestions
-    });
-  });
-
-  // Sort by date
-  dailyProgress.sort((a, b) => a.date.localeCompare(b.date));
-
-  // Calculate weekly average
-  const weeklyAverage = dailyProgress.length > 0 
-    ? Math.round(dailyProgress.reduce((sum, d) => sum + d.score, 0) / dailyProgress.length)
-    : 0;
-
-  // Calculate improvement (first week vs last week)
-  let improvement = 0;
-  if (dailyProgress.length >= 14) { // At least 2 weeks of data
-    const firstWeek = dailyProgress.slice(0, 7);
-    const lastWeek = dailyProgress.slice(-7);
-    
-    const firstAvg = firstWeek.reduce((sum, d) => sum + d.score, 0) / firstWeek.length;
-    const lastAvg = lastWeek.reduce((sum, d) => sum + d.score, 0) / lastWeek.length;
-    
-    improvement = Math.round(((lastAvg - firstAvg) / firstAvg) * 100);
-  }
-
-  return {
-    dailyProgress,
-    weeklyAverage,
-    improvement
-  };
-}
-
-/**
- * Get performance recommendations based on current metrics
- */
-function getPerformanceRecommendations(
-  weightedScore: WeightedScore,
-  domainScores: Record<string, DomainStats>,
-  recentActivity: number = 7
-): Array<{
-  priority: 'high' | 'medium' | 'low';
-  title: string;
-  description: string;
-  action: string;
-  estimatedImpact: string;
-}> {
-  const recommendations = [];
-
-  // Domain-specific recommendations
-  Object.entries(weightedScore.domainScores).forEach(([domain, score]) => {
-    if (score < 70) {
-      const domainWeight = CISA_DOMAIN_WEIGHTS[domain as keyof typeof CISA_DOMAIN_WEIGHTS] || 0.1;
-      recommendations.push({
-        priority: (domainWeight > 0.2 ? 'high' : 'medium') as 'high' | 'medium' | 'low',
-        title: `Improve ${DOMAIN_MAP[domain as keyof typeof DOMAIN_MAP] || domain} Performance`,
-        description: `Current score: ${score}%. This domain represents ${Math.round(domainWeight * 100)}% of the exam.`,
-        action: `Focus 60% of practice time on ${domain} questions`,
-        estimatedImpact: `Could improve overall score by ${Math.round((85 - score) * domainWeight * 0.6)} points`
-      } as any);
-    }
-  });
-
-  // Trend-based recommendations
-  if (weightedScore.trendScore < 60) {
-    recommendations.push({
-      priority: 'high' as 'high' | 'medium' | 'low',
-      title: 'Address Declining Performance Trend',
-      description: 'Recent performance shows a downward trend.',
-      action: 'Increase practice frequency and review weak areas',
-      estimatedImpact: 'Could reverse trend and improve consistency'
-    } as any);
-  }
-
-  // Consistency recommendations
-  if (weightedScore.consistencyScore < 60) {
-    recommendations.push({
-      priority: 'medium' as 'high' | 'medium' | 'low',
-      title: 'Improve Performance Consistency',
-      description: 'Performance varies significantly between domains.',
-      action: 'Balance practice across all domains, focusing on weak areas',
-      estimatedImpact: 'Could improve overall consistency by 15-20 points'
-    } as any);
-  }
-
-  // Time management recommendations
-  const lowTimeDomains = Object.entries(domainScores).filter(([_, stats]) => 
-    stats.timeSpent > 0 && (stats.timeSpent / stats.total) > 120 // More than 2 minutes per question
-  );
-
-  if (lowTimeDomains.length > 0) {
-    recommendations.push({
-      priority: 'medium' as 'high' | 'medium' | 'low',
-      title: 'Improve Time Management',
-      description: 'Some domains show longer than optimal response times.',
-      action: 'Practice time-bound questions and review concepts more efficiently',
-      estimatedImpact: 'Could improve exam performance by 10-15 points'
-    } as any);
-  }
-
-  // Sort by priority
-  return recommendations.sort((a, b) => {
-    const priorityOrder: Record<string, number> = { high: 3, medium: 2, low: 1 };
-    return priorityOrder[b.priority] - priorityOrder[a.priority];
-  });
-}
   // Calculate trend and consistency metrics
   const allScores = Object.values(adjustedDomainScores);
   const trendScore = calculateTrendScore(domainScores);
@@ -498,4 +356,146 @@ export function generatePerformanceInsights(
   }
 
   return insights;
+}
+/**
+ * Get performance recommendations based on current metrics
+ */
+export function getPerformanceRecommendations(
+  weightedScore: WeightedScore,
+  domainScores: Record<string, DomainStats>,
+  recentActivity: number = 7
+): Array<{
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  action: string;
+  estimatedImpact: string;
+}> {
+  const recommendations = [];
+
+  // Domain-specific recommendations
+  Object.entries(weightedScore.domainScores).forEach(([domain, score]) => {
+    if (score < 70) {
+      const domainWeight = CISA_DOMAIN_WEIGHTS[domain as keyof typeof CISA_DOMAIN_WEIGHTS] || 0.1;
+      recommendations.push({
+        priority: (domainWeight > 0.2 ? 'high' : 'medium') as 'high' | 'medium' | 'low',
+        title: `Improve ${DOMAIN_MAP[domain as keyof typeof DOMAIN_MAP] || domain} Performance`,
+        description: `Current score: ${score}%. This domain represents ${Math.round(domainWeight * 100)}% of the exam.`,
+        action: `Focus 60% of practice time on ${domain} questions`,
+        estimatedImpact: `Could improve overall score by ${Math.round((85 - score) * domainWeight * 0.6)} points`
+      } as any);
+    }
+  });
+
+  // Trend-based recommendations
+  if (weightedScore.trendScore < 60) {
+    recommendations.push({
+      priority: 'high' as 'high' | 'medium' | 'low',
+      title: 'Address Declining Performance Trend',
+      description: 'Recent performance shows a downward trend.',
+      action: 'Increase practice frequency and review weak areas',
+      estimatedImpact: 'Could reverse trend and improve consistency'
+    } as any);
+  }
+
+  // Consistency recommendations
+  if (weightedScore.consistencyScore < 60) {
+    recommendations.push({
+      priority: 'medium' as 'high' | 'medium' | 'low',
+      title: 'Improve Performance Consistency',
+      description: 'Performance varies significantly between domains.',
+      action: 'Balance practice across all domains, focusing on weak areas',
+      estimatedImpact: 'Could improve overall consistency by 15-20 points'
+    } as any);
+  }
+
+  // Time management recommendations
+  const lowTimeDomains = Object.entries(domainScores).filter(([_, stats]) =>
+    stats.timeSpent > 0 && (stats.timeSpent / stats.total) > 120 // More than 2 minutes per question
+  );
+
+  if (lowTimeDomains.length > 0) {
+    recommendations.push({
+      priority: 'medium' as 'high' | 'medium' | 'low',
+      title: 'Improve Time Management',
+      description: 'Some domains show longer than optimal response times.',
+      action: 'Practice time-bound questions and review concepts more efficiently',
+      estimatedImpact: 'Could improve exam performance by 10-15 points'
+    } as any);
+  }
+
+  // Sort by priority
+  return recommendations.sort((a, b) => {
+    const priorityOrder: Record<string, number> = { high: 3, medium: 2, low: 1 };
+    return priorityOrder[b.priority] - priorityOrder[a.priority];
+  });
+}
+/**
+ * Calculate performance progress for a specific time period
+ */
+export function calculateTimeBasedProgress(
+  sessions: SessionData[],
+  days: number = 30
+): {
+  dailyProgress: Array<{ date: string; score: number; questions: number }>;
+  weeklyAverage: number;
+  improvement: number;
+} {
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+
+  const filteredSessions = sessions.filter(session =>
+    new Date(session.date) >= cutoffDate
+  );
+
+  const dailyProgress: Array<{ date: string; score: number; questions: number }> = [];
+  const dailyMap = new Map<string, { totalScore: number; totalQuestions: number; count: number }>();
+
+  // Group sessions by date
+  filteredSessions.forEach(session => {
+    const date = session.date.split('T')[0];
+    if (!dailyMap.has(date)) {
+      dailyMap.set(date, { totalScore: 0, totalQuestions: 0, count: 0 });
+    }
+
+    const dayData = dailyMap.get(date)!;
+    dayData.totalScore += session.percentage;
+    dayData.totalQuestions += session.totalQuestions;
+    dayData.count += 1;
+  });
+
+  // Calculate daily averages
+  dailyMap.forEach((data, date) => {
+    dailyProgress.push({
+      date,
+      score: data.count > 0 ? Math.round(data.totalScore / data.count) : 0,
+      questions: data.totalQuestions
+    });
+  });
+
+  // Sort by date
+  dailyProgress.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Calculate weekly average
+  const weeklyAverage = dailyProgress.length > 0
+    ? Math.round(dailyProgress.reduce((sum, d) => sum + d.score, 0) / dailyProgress.length)
+    : 0;
+
+  // Calculate improvement (first week vs last week)
+  let improvement = 0;
+  if (dailyProgress.length >= 14) { // At least 2 weeks of data
+    const firstWeek = dailyProgress.slice(0, 7);
+    const lastWeek = dailyProgress.slice(-7);
+
+    const firstAvg = firstWeek.reduce((sum, d) => sum + d.score, 0) / firstWeek.length;
+    const lastAvg = lastWeek.reduce((sum, d) => sum + d.score, 0) / lastWeek.length;
+
+    improvement = Math.round(((lastAvg - firstAvg) / firstAvg) * 100);
+  }
+
+  return {
+    dailyProgress,
+    weeklyAverage,
+    improvement
+  };
 }

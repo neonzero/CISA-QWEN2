@@ -74,6 +74,7 @@ const CISAPracticeAppEnhanced: React.FC = () => {
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
   const [numberOfQuestions, setNumberOfQuestions] = useState(20);
   const [availableDomains, setAvailableDomains] = useState<string[]>([]);
+  const [questionType, setQuestionType] = useState<'all' | 'new' | 'incorrect'>('all');
   const [isDarkMode, setIsDarkMode] = useState(false);
   
   // UI State
@@ -165,7 +166,11 @@ const CISAPracticeAppEnhanced: React.FC = () => {
       
       if (userDoc.exists()) {
         const data = userDoc.data();
-        setUserProgress(data);
+        setUserProgress({
+          ...data,
+          incorrectlyAnswered: new Set(data.incorrectlyAnswered || []),
+          bookmarkedQuestions: new Set(data.bookmarkedQuestions || [])
+        });
         
         // Set dark mode from user preferences
         if (data.isDarkMode !== undefined) {
@@ -237,10 +242,26 @@ const CISAPracticeAppEnhanced: React.FC = () => {
   };
 
   const startPracticeSession = (mode: 'practice' | 'exam' | 'assessment') => {
-    const filteredQuestions = allQuestions.filter(q => selectedDomains.includes(q.domain));
-    
+    let filteredQuestions = allQuestions.filter(q => selectedDomains.includes(q.domain));
+
     if (filteredQuestions.length === 0) {
       showError('No Questions', 'Please select at least one domain to practice.');
+      return;
+    }
+
+    // Filter by question type
+    if (questionType === 'incorrect' && userProgress?.incorrectlyAnswered) {
+      const incorrectIds = new Set(userProgress.incorrectlyAnswered);
+      filteredQuestions = filteredQuestions.filter(q => incorrectIds.has(q.id));
+    } else if (questionType === 'new') {
+      // For "new", exclude previously answered questions
+      const answeredIds = new Set(userProgress?.sessionHistory?.flatMap((s: any) => s.questionIds) || []);
+      filteredQuestions = filteredQuestions.filter(q => !answeredIds.has(q.id));
+    }
+    // 'all' uses all filtered questions
+
+    if (filteredQuestions.length === 0) {
+      showError('No Questions', `No ${questionType} questions available in selected domains.`);
       return;
     }
 
@@ -267,8 +288,11 @@ const CISAPracticeAppEnhanced: React.FC = () => {
       [questionId]: answerIndex
     }));
 
+    // Show explanation after answering
+    setShowExplanation(true);
+
     // Show immediate feedback
-    const question = questions.find(q => q.id === questionId);
+    const question = questions.find(q => String(q.id) === String(questionId));
     if (question) {
       const isCorrect = question.correctAnswer === answerIndex;
       if (isCorrect) {
@@ -282,12 +306,14 @@ const CISAPracticeAppEnhanced: React.FC = () => {
   const handleNext = () => {
     if (currentQuestion < questions.length) {
       setCurrentQuestion(prev => prev + 1);
+      setShowExplanation(false);
     }
   };
 
   const handlePrevious = () => {
     if (currentQuestion > 1) {
       setCurrentQuestion(prev => prev - 1);
+      setShowExplanation(false);
     }
   };
 
@@ -317,21 +343,28 @@ const CISAPracticeAppEnhanced: React.FC = () => {
 
     const timeSpent = Math.round((Date.now() - sessionStartTime) / 1000 / 60); // minutes
     const correctAnswers = Object.entries(selectedAnswers).filter(([qId, answer]) => {
-      const question = questions.find(q => q.id === qId);
+      const question = questions.find(q => String(q.id) === qId);
       return question && question.correctAnswer === answer;
     }).length;
 
     const percentage = Math.round((correctAnswers / questions.length) * 100);
 
-    // Calculate domain breakdown
+    // Calculate domain breakdown and update incorrectly answered
     const domainBreakdown: Record<string, { correct: number; total: number }> = {};
+    const incorrectlyAnswered = new Set(userProgress?.incorrectlyAnswered || []);
     questions.forEach(question => {
       if (!domainBreakdown[question.domain]) {
         domainBreakdown[question.domain] = { correct: 0, total: 0 };
       }
       domainBreakdown[question.domain].total += 1;
-      if (selectedAnswers[question.id] === question.correctAnswer) {
+      const isCorrect = selectedAnswers[String(question.id)] === question.correctAnswer;
+      if (isCorrect) {
         domainBreakdown[question.domain].correct += 1;
+        // Remove from incorrectly answered if previously wrong
+        incorrectlyAnswered.delete(question.id);
+      } else {
+        // Add to incorrectly answered
+        incorrectlyAnswered.add(question.id);
       }
     });
 
@@ -351,8 +384,11 @@ const CISAPracticeAppEnhanced: React.FC = () => {
     // Save session to history
     const sessionHistory = userProgress?.sessionHistory || [];
     const updatedHistory = [sessionResults, ...sessionHistory].slice(0, 50); // Keep last 50 sessions
-    
-    saveUserProgress({ sessionHistory: updatedHistory });
+
+    saveUserProgress({
+      sessionHistory: updatedHistory,
+      incorrectlyAnswered: Array.from(incorrectlyAnswered)
+    });
     setLastSessionResults(sessionResults);
     setCurrentMode('results');
     
@@ -447,6 +483,30 @@ const CISAPracticeAppEnhanced: React.FC = () => {
                     onChange={(e) => setNumberOfQuestions(parseInt(e.target.value) || 20)}
                     className="w-full p-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 dark:text-gray-100 bg-white/50 dark:bg-gray-700/50 backdrop-blur-sm"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Question Type
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { value: 'all', label: 'All Questions' },
+                      { value: 'new', label: 'New Questions' },
+                      { value: 'incorrect', label: 'Incorrect Only' }
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        onClick={() => setQuestionType(option.value as 'all' | 'new' | 'incorrect')}
+                        className={`p-3 text-sm font-medium rounded-xl transition-colors ${
+                          questionType === option.value
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white/50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 hover:bg-white/70 dark:hover:bg-gray-700/70'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3">
                   <button
